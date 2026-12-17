@@ -1451,28 +1451,37 @@ body.dark-theme .scroll-to-top {
     filter: brightness(var(--dim-ui));
 }
 
-/* Zoom decoration only: no changes to the slider layout or touch handling. */
+/* Zoom visual layer: outside Swiper, with a full-screen dimmed background. */
 .zoom-visual-layer {
     position: fixed;
-    inset: 0;
-    z-index: 2000;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10000;
     pointer-events: none;
     overflow: hidden;
+    background-color: rgba(0, 0, 0, 0);
+    isolation: isolate;
 }
-.zoom-visual-shade {
-    position: absolute;
-    pointer-events: none;
-    transition: opacity 0.22s ease-out;
+
+/* Opacity preserves the original layout and touch target, unlike display:none. */
+.swiper-zoom-container.zoom-source-hidden {
+    opacity: 0 !important;
 }
+
 .zoom-visual-image {
     position: absolute;
+    z-index: 1;
     display: block;
     max-width: none;
     max-height: none;
     object-fit: contain;
+    border-radius: 10px;
     transform-origin: center center;
     pointer-events: none;
     user-select: none;
     -webkit-user-drag: none;
     backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
 }

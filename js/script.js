@@ -491,7 +491,9 @@ function clearZoomVisual() {
     const visual = zoomVisual;
     zoomVisual = null;
     clearTimeout(visual.timer);
-    if (visual.clone) visual.source.style.opacity = visual.originalOpacity;
+    // Hide/show the entire original card, including its shadow, without
+    // changing its geometry or interrupting the active touch target.
+    visual.container.classList.remove("zoom-source-hidden");
     visual.layer.remove();
 }
 
@@ -503,15 +505,16 @@ function updateZoomBackdrop(scale = 1, container = null, image = null, x = 0, y 
 
     if (scale <= 1.001) {
         if (zoomVisual?.source !== image) return;
-        if (animate && zoomVisual.clone) {
+        if (animate) {
             const visual = zoomVisual;
             visual.clone.style.transition = "transform 0.22s ease-out";
+            visual.layer.style.transition = "background-color 0.22s ease-out";
             visual.clone.style.transform = "translate3d(0,0,0) scale(1)";
-            visual.shade.style.opacity = "0";
+            visual.layer.style.backgroundColor = "rgba(0,0,0,0)";
             clearTimeout(visual.timer);
             visual.timer = setTimeout(() => {
                 if (zoomVisual === visual) clearZoomVisual();
-            }, 230);
+            }, 240);
         } else {
             clearZoomVisual();
         }
@@ -522,15 +525,12 @@ function updateZoomBackdrop(scale = 1, container = null, image = null, x = 0, y 
 
     if (!zoomVisual) {
         const rect = image.getBoundingClientRect();
+        if (!rect.width || !rect.height || !image.naturalWidth) return;
         const layer = document.createElement("div");
         layer.className = "zoom-visual-layer";
         layer.setAttribute("aria-hidden", "true");
 
-        const shade = document.createElement("div");
-        shade.className = "zoom-visual-shade";
-        Object.assign(shade.style, { inset: "0", background: "#000" });
-        layer.appendChild(shade);
-
+        // A single full-screen backdrop, independent of the image transform.
         const clone = document.createElement("img");
         clone.className = "zoom-visual-image";
         clone.src = image.currentSrc || image.src;
@@ -543,20 +543,20 @@ function updateZoomBackdrop(scale = 1, container = null, image = null, x = 0, y 
             width: `${rect.width}px`,
             height: `${rect.height}px`,
             borderRadius: computed.borderRadius || "10px",
-            boxShadow: computed.boxShadow || "none",
             background: computed.backgroundColor || "transparent"
         });
 
         layer.appendChild(clone);
-        const originalOpacity = image.style.opacity;
-        image.style.opacity = "0";
-
         document.body.appendChild(layer);
-        zoomVisual = { layer, shade, clone, source: image, originalOpacity, timer: null };
+        container.classList.add("zoom-source-hidden");
+        zoomVisual = { layer, clone, source: image, container, timer: null };
     }
 
     clearTimeout(zoomVisual.timer);
-    zoomVisual.shade.style.opacity = String(clamp((scale - 1) / 2, 0, 1) * 0.72);
+    // No transition during a gesture: darkness always tracks the actual scale.
+    const opacity = 0.20 + clamp((scale - 1) / 2, 0, 1) * 0.52;
+    zoomVisual.layer.style.transition = "none";
+    zoomVisual.layer.style.backgroundColor = `rgba(0,0,0,${opacity})`;
     zoomVisual.clone.style.transition = "none";
     zoomVisual.clone.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
 }
