@@ -500,10 +500,10 @@ function updateZoomBackdrop(scale = 1, container = null, image = null, x = 0, y 
         clearZoomVisual();
         return;
     }
-    const spread = container.dataset.brochureSpread === "1";
+
     if (scale <= 1.001) {
         if (zoomVisual?.source !== image) return;
-        if (spread && animate && zoomVisual.clone) {
+        if (animate && zoomVisual.clone) {
             const visual = zoomVisual;
             visual.clone.style.transition = "transform 0.22s ease-out";
             visual.clone.style.transform = "translate3d(0,0,0) scale(1)";
@@ -517,47 +517,48 @@ function updateZoomBackdrop(scale = 1, container = null, image = null, x = 0, y 
         }
         return;
     }
+
     if (zoomVisual?.source !== image) clearZoomVisual();
+
     if (!zoomVisual) {
         const rect = image.getBoundingClientRect();
-        // The original image is untransformed here for a spread.
         const layer = document.createElement("div");
         layer.className = "zoom-visual-layer";
         layer.setAttribute("aria-hidden", "true");
+
         const shade = document.createElement("div");
         shade.className = "zoom-visual-shade";
+        Object.assign(shade.style, { inset: "0", background: "#000" });
         layer.appendChild(shade);
-        let clone = null;
+
+        const clone = document.createElement("img");
+        clone.className = "zoom-visual-image";
+        clone.src = image.currentSrc || image.src;
+        clone.alt = "";
+
+        const computed = window.getComputedStyle(image);
+        Object.assign(clone.style, {
+            left: `${rect.left}px`,
+            top: `${rect.top}px`,
+            width: `${rect.width}px`,
+            height: `${rect.height}px`,
+            borderRadius: computed.borderRadius || "10px",
+            boxShadow: computed.boxShadow || "none",
+            background: computed.backgroundColor || "transparent"
+        });
+
+        layer.appendChild(clone);
         const originalOpacity = image.style.opacity;
-        if (spread) {
-            Object.assign(shade.style, { inset: "0", background: "#000" });
-            clone = document.createElement("img");
-            clone.className = "zoom-visual-image";
-            clone.src = image.currentSrc || image.src;
-            clone.alt = "";
-            Object.assign(clone.style, {
-                left: `${rect.left}px`, top: `${rect.top}px`,
-                width: `${rect.width}px`, height: `${rect.height}px`
-            });
-            layer.appendChild(clone);
-            image.style.opacity = "0";
-        } else {
-            const box = container.getBoundingClientRect();
-            Object.assign(shade.style, {
-                left: `${box.left}px`, top: `${box.top}px`,
-                width: `${box.width}px`, height: `${box.height}px`,
-                boxShadow: "0 0 0 200vmax #000"
-            });
-        }
+        image.style.opacity = "0";
+
         document.body.appendChild(layer);
         zoomVisual = { layer, shade, clone, source: image, originalOpacity, timer: null };
     }
+
     clearTimeout(zoomVisual.timer);
     zoomVisual.shade.style.opacity = String(clamp((scale - 1) / 2, 0, 1) * 0.72);
-    if (zoomVisual.clone) {
-        zoomVisual.clone.style.transition = "none";
-        zoomVisual.clone.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
-    }
+    zoomVisual.clone.style.transition = "none";
+    zoomVisual.clone.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
 }
 
 function resetAllCustomZooms() {
@@ -607,38 +608,22 @@ function attachCustomMobileZoom() {
             panStartY: 0
         };
 
-        const isSpread = container.dataset.brochureSpread === "1";
         const applyTransform = (animate = false) => {
-            if (isSpread) {
-                updateZoomBackdrop(state.scale, container, image, state.x, state.y, animate);
-                return;
-            }
-            image.style.transition = animate ? "transform 0.22s ease-out" : "none";
-            image.style.transform = `translate3d(${state.x}px, ${state.y}px, 0) scale(${state.scale})`;
-            updateZoomBackdrop(state.scale, container, image);
+            updateZoomBackdrop(state.scale, container, image, state.x, state.y, animate);
         };
 
         const clampTranslation = () => {
-            const rect = container.getBoundingClientRect();
-            if (isSpread) {
-                const box = image.getBoundingClientRect();
-                const w = box.width * state.scale;
-                const h = box.height * state.scale;
-                const cx = box.left + box.width / 2;
-                const cy = box.top + box.height / 2;
-                const vw = window.innerWidth;
-                const vh = window.innerHeight;
-                // Keep part of the page reachable while allowing it outside the slide.
-                const visible = 48;
-                state.x = clamp(state.x, visible - cx - w / 2, vw - visible - cx + w / 2);
-                state.y = clamp(state.y, visible - cy - h / 2, vh - visible - cy + h / 2);
-                return;
-            }
-            const maxX = Math.max(0, (rect.width * state.scale - rect.width) / 2);
-            const maxY = Math.max(0, (rect.height * state.scale - rect.height) / 2);
+            const box = image.getBoundingClientRect();
+            const w = box.width * state.scale;
+            const h = box.height * state.scale;
+            const cx = box.left + box.width / 2;
+            const cy = box.top + box.height / 2;
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const visible = 48;
 
-            state.x = clamp(state.x, -maxX, maxX);
-            state.y = clamp(state.y, -maxY, maxY);
+            state.x = clamp(state.x, visible - cx - w / 2, vw - visible - cx + w / 2);
+            state.y = clamp(state.y, visible - cy - h / 2, vh - visible - cy + h / 2);
         };
 
         const lockOuter = () => {
@@ -694,7 +679,7 @@ function attachCustomMobileZoom() {
                 state.scale = clamp(state.startScale * (distance / state.startDistance), 1, 3);
                 state.x = state.startX + (mid.x - state.startMidX);
                 state.y = state.startY + (mid.y - state.startMidY);
-                if (isSpread && state.startScale > 0) {
+                if (state.startScale > 0) {
                     const box = image.getBoundingClientRect();
                     const ratio = state.scale / state.startScale;
                     // Scale around the initial midpoint of the fingers.
@@ -730,8 +715,7 @@ function attachCustomMobileZoom() {
             if (event.touches.length === 0 && state.scale > 1.01) {
                 resetZoom(true);
             } else if (event.touches.length === 0) {
-                if (isSpread) resetZoom(false);
-                else unlockOuter();
+                resetZoom(false);
             }
         }, { passive: false });
 
