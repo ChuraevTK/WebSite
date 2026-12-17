@@ -15,7 +15,6 @@
 
 /* variables */
 :root {
-    --zoom-dim-opacity: 0;
     --bg-primary: #ffffff;
     --bg-secondary: #f0f0f0;
     --bg-card: #ffffff;
@@ -73,43 +72,6 @@ body.stop-scrolling {
     overflow: hidden;
     overscroll-behavior: none;
 }
-
-body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    background: #000000;
-    opacity: var(--zoom-dim-opacity, 0);
-    pointer-events: none;
-    transition: opacity 0.18s ease-out;
-    z-index: 20;
-}
-
-body.zoom-dim-active::before {
-    opacity: var(--zoom-dim-opacity, 0);
-}
-
-.site-header,
-.site-main,
-.site-footer,
-.side-menu,
-.scroll-to-top,
-.swiper-button-next,
-.swiper-button-prev,
-.swiper-pagination {
-    position: relative;
-    z-index: 21;
-}
-
-.swiper-slide-active .swiper-zoom-container {
-    z-index: 22;
-}
-
-.swiper-slide-active .swiper-zoom-container img {
-    position: relative;
-    z-index: 23;
-}
-
 
 #app {
     min-height: 100vh;
@@ -1288,7 +1250,6 @@ body.dark-theme .scroll-to-top:hover {
 
 @media (max-width: 768px) {
     :root {
-    --zoom-dim-opacity: 0;
         --page-shadow: 0 8px 16px rgba(0, 0, 0, 0.11);
     }
 
@@ -1488,4 +1449,30 @@ body.dark-theme #newsPage,
 body.dark-theme #contactsPage,
 body.dark-theme .scroll-to-top {
     filter: brightness(var(--dim-ui));
+}
+
+/* Zoom decoration only: no changes to the slider layout or touch handling. */
+.zoom-visual-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    pointer-events: none;
+    overflow: hidden;
+}
+.zoom-visual-shade {
+    position: absolute;
+    pointer-events: none;
+    transition: opacity 0.22s ease-out;
+}
+.zoom-visual-image {
+    position: absolute;
+    display: block;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+    transform-origin: center center;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    backface-visibility: hidden;
 }

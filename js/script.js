@@ -432,6 +432,9 @@ function buildSlides() {
 
         const zoomContainer = document.createElement("div");
         zoomContainer.className = "swiper-zoom-container";
+        if (currentIssue === 3 && index % 3 === 1) {
+            zoomContainer.dataset.brochureSpread = "1";
+        }
 
         const image = document.createElement("img");
         image.src = path;
@@ -479,17 +482,82 @@ function getTouchMidpoint(t1, t2) {
     };
 }
 
-function updateZoomBackdrop(scale = 1) {
-    const normalized = clamp((scale - 1) / 2, 0, 1);
-    const opacity = normalized * 0.72;
+// A fixed, non-interactive layer escapes Swiper's overflow clipping.
+// Touch events still belong to the original image/container.
+let zoomVisual = null;
 
-    if (opacity > 0.001) {
-        els.body.classList.add("zoom-dim-active");
-    } else {
-        els.body.classList.remove("zoom-dim-active");
+function clearZoomVisual() {
+    if (!zoomVisual) return;
+    const visual = zoomVisual;
+    zoomVisual = null;
+    clearTimeout(visual.timer);
+    if (visual.clone) visual.source.style.opacity = visual.originalOpacity;
+    visual.layer.remove();
+}
+
+function updateZoomBackdrop(scale = 1, container = null, image = null, x = 0, y = 0, animate = false) {
+    if (!container || !image) {
+        clearZoomVisual();
+        return;
     }
-
-    document.documentElement.style.setProperty("--zoom-dim-opacity", opacity.toFixed(3));
+    const spread = container.dataset.brochureSpread === "1";
+    if (scale <= 1.001) {
+        if (zoomVisual?.source !== image) return;
+        if (spread && animate && zoomVisual.clone) {
+            const visual = zoomVisual;
+            visual.clone.style.transition = "transform 0.22s ease-out";
+            visual.clone.style.transform = "translate3d(0,0,0) scale(1)";
+            visual.shade.style.opacity = "0";
+            clearTimeout(visual.timer);
+            visual.timer = setTimeout(() => {
+                if (zoomVisual === visual) clearZoomVisual();
+            }, 230);
+        } else {
+            clearZoomVisual();
+        }
+        return;
+    }
+    if (zoomVisual?.source !== image) clearZoomVisual();
+    if (!zoomVisual) {
+        const rect = image.getBoundingClientRect();
+        // The original image is untransformed here for a spread.
+        const layer = document.createElement("div");
+        layer.className = "zoom-visual-layer";
+        layer.setAttribute("aria-hidden", "true");
+        const shade = document.createElement("div");
+        shade.className = "zoom-visual-shade";
+        layer.appendChild(shade);
+        let clone = null;
+        const originalOpacity = image.style.opacity;
+        if (spread) {
+            Object.assign(shade.style, { inset: "0", background: "#000" });
+            clone = document.createElement("img");
+            clone.className = "zoom-visual-image";
+            clone.src = image.currentSrc || image.src;
+            clone.alt = "";
+            Object.assign(clone.style, {
+                left: `${rect.left}px`, top: `${rect.top}px`,
+                width: `${rect.width}px`, height: `${rect.height}px`
+            });
+            layer.appendChild(clone);
+            image.style.opacity = "0";
+        } else {
+            const box = container.getBoundingClientRect();
+            Object.assign(shade.style, {
+                left: `${box.left}px`, top: `${box.top}px`,
+                width: `${box.width}px`, height: `${box.height}px`,
+                boxShadow: "0 0 0 200vmax #000"
+            });
+        }
+        document.body.appendChild(layer);
+        zoomVisual = { layer, shade, clone, source: image, originalOpacity, timer: null };
+    }
+    clearTimeout(zoomVisual.timer);
+    zoomVisual.shade.style.opacity = String(clamp((scale - 1) / 2, 0, 1) * 0.72);
+    if (zoomVisual.clone) {
+        zoomVisual.clone.style.transition = "none";
+        zoomVisual.clone.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+    }
 }
 
 function resetAllCustomZooms() {
@@ -539,14 +607,33 @@ function attachCustomMobileZoom() {
             panStartY: 0
         };
 
+        const isSpread = container.dataset.brochureSpread === "1";
         const applyTransform = (animate = false) => {
+            if (isSpread) {
+                updateZoomBackdrop(state.scale, container, image, state.x, state.y, animate);
+                return;
+            }
             image.style.transition = animate ? "transform 0.22s ease-out" : "none";
             image.style.transform = `translate3d(${state.x}px, ${state.y}px, 0) scale(${state.scale})`;
-            updateZoomBackdrop(state.scale);
+            updateZoomBackdrop(state.scale, container, image);
         };
 
         const clampTranslation = () => {
             const rect = container.getBoundingClientRect();
+            if (isSpread) {
+                const box = image.getBoundingClientRect();
+                const w = box.width * state.scale;
+                const h = box.height * state.scale;
+                const cx = box.left + box.width / 2;
+                const cy = box.top + box.height / 2;
+                const vw = window.innerWidth;
+                const vh = window.innerHeight;
+                // Keep part of the page reachable while allowing it outside the slide.
+                const visible = 48;
+                state.x = clamp(state.x, visible - cx - w / 2, vw - visible - cx + w / 2);
+                state.y = clamp(state.y, visible - cy - h / 2, vh - visible - cy + h / 2);
+                return;
+            }
             const maxX = Math.max(0, (rect.width * state.scale - rect.width) / 2);
             const maxY = Math.max(0, (rect.height * state.scale - rect.height) / 2);
 
@@ -607,6 +694,13 @@ function attachCustomMobileZoom() {
                 state.scale = clamp(state.startScale * (distance / state.startDistance), 1, 3);
                 state.x = state.startX + (mid.x - state.startMidX);
                 state.y = state.startY + (mid.y - state.startMidY);
+                if (isSpread && state.startScale > 0) {
+                    const box = image.getBoundingClientRect();
+                    const ratio = state.scale / state.startScale;
+                    // Scale around the initial midpoint of the fingers.
+                    state.x += (1 - ratio) * (state.startMidX - box.left - box.width / 2 - state.startX);
+                    state.y += (1 - ratio) * (state.startMidY - box.top - box.height / 2 - state.startY);
+                }
 
                 clampTranslation();
                 applyTransform(false);
@@ -636,7 +730,8 @@ function attachCustomMobileZoom() {
             if (event.touches.length === 0 && state.scale > 1.01) {
                 resetZoom(true);
             } else if (event.touches.length === 0) {
-                unlockOuter();
+                if (isSpread) resetZoom(false);
+                else unlockOuter();
             }
         }, { passive: false });
 
@@ -699,6 +794,7 @@ function initSwiper(initialSlide = 0) {
 }
 
 function loadComic(preserveSlide = false) {
+    resetAllCustomZooms();
     totalPages = isMobile ? PAGE_COUNTS[currentIssue].mobile : PAGE_COUNTS[currentIssue].desktop;
     updateChapters();
     updateAllPages();
