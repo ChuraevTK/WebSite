@@ -15,6 +15,7 @@
 
 /* variables */
 :root {
+    --zoom-dim-opacity: 0;
     --bg-primary: #ffffff;
     --bg-secondary: #f0f0f0;
     --bg-card: #ffffff;
@@ -72,6 +73,43 @@ body.stop-scrolling {
     overflow: hidden;
     overscroll-behavior: none;
 }
+
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: #000000;
+    opacity: var(--zoom-dim-opacity, 0);
+    pointer-events: none;
+    transition: opacity 0.18s ease-out;
+    z-index: 20;
+}
+
+body.zoom-dim-active::before {
+    opacity: var(--zoom-dim-opacity, 0);
+}
+
+.site-header,
+.site-main,
+.site-footer,
+.side-menu,
+.scroll-to-top,
+.swiper-button-next,
+.swiper-button-prev,
+.swiper-pagination {
+    position: relative;
+    z-index: 21;
+}
+
+.swiper-slide-active .swiper-zoom-container {
+    z-index: 22;
+}
+
+.swiper-slide-active .swiper-zoom-container img {
+    position: relative;
+    z-index: 23;
+}
+
 
 #app {
     min-height: 100vh;
@@ -1250,6 +1288,7 @@ body.dark-theme .scroll-to-top:hover {
 
 @media (max-width: 768px) {
     :root {
+    --zoom-dim-opacity: 0;
         --page-shadow: 0 8px 16px rgba(0, 0, 0, 0.11);
     }
 
@@ -1449,56 +1488,4 @@ body.dark-theme #newsPage,
 body.dark-theme #contactsPage,
 body.dark-theme .scroll-to-top {
     filter: brightness(var(--dim-ui));
-}
-
-
-/* Plasma infusion brochures and fullscreen zoom */
-.issue-selector, .chapter-selector { max-width: 100%; }
-.select-btn > span:first-child { min-width: 0; overflow-wrap: anywhere; text-align: left; }
-.swiper-zoom-container { max-width: 100%; }
-.comic-slide img { cursor: zoom-in; }
-.comic-slide.brochure-spread { flex-direction: column; gap: 10px; }
-.spread-hint {
-    color: var(--text-secondary); background: var(--bg-primary);
-    border: 1px solid var(--border-color); border-radius: 12px;
-    padding: 6px 12px; font: inherit; font-size: .8rem; cursor: zoom-in;
-}
-.page-viewer[hidden], .viewer-halves[hidden] { display: none !important; }
-.page-viewer {
-    --viewer-shade: .38;
-    position: fixed; inset: 0; z-index: 10000;
-    display: flex; flex-direction: column;
-    background: rgba(0,0,0,var(--viewer-shade)); color: white;
-    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-    overscroll-behavior: contain;
-}
-.viewer-stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; }
-.viewer-stage img {
-    position: absolute; left: 50%; top: 50%; max-width: none; max-height: none;
-    transform-origin: center; touch-action: none; user-select: none; -webkit-user-drag: none;
-    cursor: grab; background: white; display: block;
-}
-.viewer-stage img:active { cursor: grabbing; }
-.viewer-toolbar {
-    flex: 0 0 auto; align-self: center; display: flex; flex-wrap: wrap; justify-content: center;
-    align-items: center; gap: 6px; padding: 8px; border: 1px solid #777;
-    border-radius: 12px; background: #202020; max-width: 100%; margin-top: 8px;
-}
-.viewer-toolbar button {
-    min-width: 36px; min-height: 38px; padding: 5px 9px; border-radius: 7px;
-    border: 1px solid #777; background: #333; color: white; font: inherit; font-size: .85rem; cursor: pointer;
-}
-.viewer-toolbar button:disabled { opacity: .45; cursor: default; }
-.viewer-toolbar button:focus-visible, .comic-slide img:focus-visible { outline: 2px solid #81baff; outline-offset: 2px; }
-#viewerMinus, #viewerPlus, #viewerClose { font-size: 1.25rem; }
-#viewerScale { min-width: 48px; text-align: center; font-size: .85rem; font-variant-numeric: tabular-nums; }
-.viewer-halves { display: inline-flex; gap: 6px; }
-.viewer-instructions { flex: 0 0 auto; color: #eee; text-align: center; font-size: .75rem; margin: 6px 0 0; }
-@media (max-width: 768px) {
-    .controls-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .comic-slide.brochure-spread { padding-inline: 2px; }
-    .brochure-spread .swiper-zoom-container { width: 100% !important; }
-    .brochure-spread img { width: 100%; }
-    .viewer-toolbar { gap: 4px; padding: 6px; }
-    .viewer-toolbar button { padding: 5px 7px; min-width: 34px; }
 }

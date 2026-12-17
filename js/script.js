@@ -148,7 +148,6 @@ let totalPages = isMobile ? PAGE_COUNTS[currentIssue].mobile : PAGE_COUNTS[curre
 let allPages = [];
 let chapters = [];
 let currentLang = localStorage.getItem("comic-lang") || "ru";
-if (!t[currentLang]) currentLang = "ru";
 let currentSwiper = null;
 let resizeTimer = null;
 
@@ -210,9 +209,10 @@ const systemDarkMedia = window.matchMedia("(prefers-color-scheme: dark)");
 const getPagePath = (pageNumber) => {
     if (currentIssue === 3) {
         const brochure = Math.floor((pageNumber - 1) / 3) + 1;
-        const page = (pageNumber - 1) % 3 + 1;
+        const page = ((pageNumber - 1) % 3) + 1;
         return `images/brochures/brochure-${brochure}-${page}.webp`;
     }
+
     const folder = `images/comics${currentIssue}/${isMobile ? "mobile" : "pc"}`;
     const filename = isMobile
         ? `Комикс Выпуск №${currentIssue} стр ${pageNumber}.jpg`
@@ -381,7 +381,6 @@ function updateLang() {
     updateCurrentChapterLabel();
     updateHeaderThemeToggle();
     syncTranslationNewsHeight();
-    updateViewerLanguage();
 }
 
 function setTheme(theme) {
@@ -436,33 +435,13 @@ function buildSlides() {
 
         const image = document.createElement("img");
         image.src = path;
-        const spread = currentIssue === 3 && index % 3 === 1;
-        image.alt = currentIssue === 3
-            ? `Брошюра №${Math.floor(index / 3) + 1}, страница ${index % 3 + 1}`
-            : `Страница ${index + 1}`;
-        if (currentIssue === 3) {
-            image.width = spread ? 3200 : 2263;
-            image.height = spread ? (index === 1 ? 2276 : 2275) : 3200;
-        }
-        image.tabIndex = 0;
-        image.setAttribute("role", "button");
-        image.setAttribute("aria-haspopup", "dialog");
-        image.dataset.spread = String(spread);
-        if (spread) slide.classList.add("brochure-spread");
+        image.alt = `Страница ${index + 1}`;
         image.loading = index < 2 ? "eager" : "lazy";
         image.decoding = "async";
         image.draggable = false;
 
         zoomContainer.appendChild(image);
         slide.appendChild(zoomContainer);
-        if (spread) {
-            const hint = document.createElement("button");
-            hint.type = "button";
-            hint.className = "spread-hint";
-            hint.textContent = viewerText[currentLang].hint;
-            hint.addEventListener("click", () => openViewer(image));
-            slide.appendChild(hint);
-        }
         els.swiperWrapper.appendChild(slide);
     });
 }
@@ -484,200 +463,189 @@ function refreshSwiper(delay = 0) {
     }, delay);
 }
 
-/* ========= FULLSCREEN IMAGE VIEWER ========= */
-const viewerText = {
-    ru: { hint: "Разворот · нажмите для увеличения", close: "Закрыть", minus: "Уменьшить", plus: "Увеличить", fit: "Целиком", left: "Левая", right: "Правая", dialog: "Просмотр страницы", instructions: "Колёсико или два пальца — масштаб; перетаскивание — перемещение" },
-    en: { hint: "Spread · tap to enlarge", close: "Close", minus: "Zoom out", plus: "Zoom in", fit: "Fit", left: "Left", right: "Right", dialog: "Page viewer", instructions: "Wheel or pinch to zoom; drag to pan" },
-    de: { hint: "Doppelseite · zum Vergrößern antippen", close: "Schließen", minus: "Verkleinern", plus: "Vergrößern", fit: "Ganz", left: "Links", right: "Rechts", dialog: "Seitenansicht", instructions: "Mausrad oder zwei Finger zum Zoomen; ziehen zum Verschieben" }
-};
-const viewer = document.getElementById("pageViewer");
-const stage = document.getElementById("viewerStage");
-const viewerImage = document.getElementById("viewerImage");
-const viewerScale = document.getElementById("viewerScale");
-const viewerHalves = document.getElementById("viewerHalves");
-const zoom = { scale: 1, x: 0, y: 0, w: 0, h: 0, source: null, gesture: null, mouse: null };
-const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
-const MAX_ZOOM = 4;
-
-function updateViewerLanguage() {
-    const copy = viewerText[currentLang] || viewerText.ru;
-    viewer.setAttribute("aria-label", copy.dialog);
-    viewer.querySelectorAll("[data-viewer-label]").forEach(button => {
-        const label = copy[button.dataset.viewerLabel];
-        button.setAttribute("aria-label", label);
-        button.title = label;
-        if (button.dataset.viewerText === "true") button.textContent = label;
-    });
-    document.getElementById("viewerInstructions").textContent = copy.instructions;
-    document.querySelectorAll(".spread-hint").forEach(button => button.textContent = copy.hint);
+/* ========= CUSTOM MOBILE ZOOM ========= */
+function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), max);
 }
 
-function renderViewer() {
-    const maxX = Math.max(0, (zoom.w * zoom.scale - stage.clientWidth) / 2);
-    const maxY = Math.max(0, (zoom.h * zoom.scale - stage.clientHeight) / 2);
-    zoom.x = clamp(zoom.x, -maxX, maxX);
-    zoom.y = clamp(zoom.y, -maxY, maxY);
-    viewerImage.style.transform = `translate(-50%, -50%) translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`;
-    viewer.style.setProperty("--viewer-shade", (0.38 + 0.58 * (zoom.scale - 1) / (MAX_ZOOM - 1)).toFixed(3));
-    viewerScale.textContent = `${Math.round(zoom.scale * 100)}%`;
-    document.getElementById("viewerMinus").disabled = zoom.scale <= 1.001;
-    document.getElementById("viewerPlus").disabled = zoom.scale >= MAX_ZOOM - 0.001;
+function getTouchDistance(t1, t2) {
+    return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
 }
 
-function fitViewer() {
-    if (viewer.hidden || !viewerImage.naturalWidth) return;
-    const factor = Math.min(stage.clientWidth / viewerImage.naturalWidth, stage.clientHeight / viewerImage.naturalHeight);
-    zoom.w = viewerImage.naturalWidth * factor;
-    zoom.h = viewerImage.naturalHeight * factor;
-    viewerImage.style.width = `${zoom.w}px`;
-    viewerImage.style.height = `${zoom.h}px`;
-    renderViewer();
+function getTouchMidpoint(t1, t2) {
+    return {
+        x: (t1.clientX + t2.clientX) / 2,
+        y: (t1.clientY + t2.clientY) / 2
+    };
 }
 
-function changeZoom(value, clientX, clientY) {
-    const next = clamp(value, 1, MAX_ZOOM);
-    const rect = stage.getBoundingClientRect();
-    const px = (clientX ?? rect.left + rect.width / 2) - rect.left - rect.width / 2;
-    const py = (clientY ?? rect.top + rect.height / 2) - rect.top - rect.height / 2;
-    const ratio = next / zoom.scale;
-    zoom.x = px - (px - zoom.x) * ratio;
-    zoom.y = py - (py - zoom.y) * ratio;
-    zoom.scale = next;
-    renderViewer();
-}
+function updateZoomBackdrop(scale = 1) {
+    const normalized = clamp((scale - 1) / 2, 0, 1);
+    const opacity = normalized * 0.72;
 
-function openViewer(image, initialScale = 1) {
-    if (!image || !viewer.hidden) return;
-    zoom.source = image;
-    zoom.scale = initialScale;
-    zoom.x = zoom.y = 0;
-    zoom.gesture = zoom.mouse = null;
-    zoom.w = zoom.h = 0;
-    viewerImage.alt = image.alt;
-    viewerImage.src = image.currentSrc || image.src;
-    viewerHalves.hidden = image.dataset.spread !== "true";
-    viewer.hidden = false;
-    els.body.classList.add("stop-scrolling");
-    if (currentSwiper) currentSwiper.allowTouchMove = false;
-    fitViewer();
-    renderViewer();
-    document.getElementById("viewerClose").focus({ preventScroll: true });
-}
-
-function closeViewer() {
-    if (viewer.hidden) return;
-    viewer.hidden = true;
-    zoom.gesture = zoom.mouse = null;
-    els.body.classList.remove("stop-scrolling");
-    if (currentSwiper) currentSwiper.allowTouchMove = true;
-    if (zoom.source?.isConnected) zoom.source.focus({ preventScroll: true });
-    zoom.source = null;
-}
-
-function resetAllCustomZooms() { closeViewer(); }
-
-function touchGeometry(touches) {
-    const a = touches[0], b = touches[1];
-    return b ? { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, d: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) }
-             : { x: a.clientX, y: a.clientY, d: 0 };
-}
-function startGesture(touches) {
-    if (!touches.length) { zoom.gesture = null; return; }
-    const p = touchGeometry(touches);
-    zoom.gesture = { ...p, count: Math.min(touches.length, 2), scale: zoom.scale, tx: zoom.x, ty: zoom.y };
-}
-function attachCustomMobileZoom() {
-    document.querySelectorAll(".swiper-zoom-container img").forEach(image => {
-        if (image.dataset.customZoomReady) return;
-        image.dataset.customZoomReady = "1";
-        image.addEventListener("click", () => {
-            if (currentSwiper && !currentSwiper.allowClick) return;
-            openViewer(image, image.dataset.spread === "true" ? 1 : 1.25);
-        });
-        image.addEventListener("keydown", e => {
-            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openViewer(image, image.dataset.spread === "true" ? 1 : 1.25); }
-        });
-        image.parentElement.addEventListener("touchstart", e => {
-            if (e.touches.length !== 2 || !viewer.hidden) return;
-            e.preventDefault();
-            e.stopPropagation();
-            openViewer(image);
-            startGesture(e.touches);
-        }, { passive: false });
-    });
-}
-
-viewerImage.addEventListener("load", fitViewer);
-window.addEventListener("resize", fitViewer);
-viewer.addEventListener("click", e => { if (e.target === stage) closeViewer(); });
-document.getElementById("viewerClose").addEventListener("click", closeViewer);
-document.getElementById("viewerMinus").addEventListener("click", () => changeZoom(zoom.scale / 1.4));
-document.getElementById("viewerPlus").addEventListener("click", () => changeZoom(zoom.scale * 1.4));
-document.getElementById("viewerFit").addEventListener("click", () => changeZoom(1));
-function showHalf(side) {
-    zoom.scale = clamp(Math.max(2, 2 * stage.clientWidth / Math.max(1, zoom.w)), 1, MAX_ZOOM);
-    zoom.x = side * zoom.w * zoom.scale / 4;
-    zoom.y = 0;
-    renderViewer();
-}
-document.getElementById("viewerLeft").addEventListener("click", () => showHalf(1));
-document.getElementById("viewerRight").addEventListener("click", () => showHalf(-1));
-stage.addEventListener("wheel", e => {
-    e.preventDefault();
-    changeZoom(zoom.scale * Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY);
-}, { passive: false });
-stage.addEventListener("dblclick", e => { if (e.target === viewerImage) changeZoom(zoom.scale > 1.1 ? 1 : 2, e.clientX, e.clientY); });
-stage.addEventListener("pointerdown", e => {
-    if (e.pointerType !== "mouse" || e.button !== 0 || e.target !== viewerImage) return;
-    zoom.mouse = { x: e.clientX - zoom.x, y: e.clientY - zoom.y };
-    viewerImage.setPointerCapture(e.pointerId);
-});
-stage.addEventListener("pointermove", e => {
-    if (!zoom.mouse || e.pointerType !== "mouse") return;
-    zoom.x = e.clientX - zoom.mouse.x;
-    zoom.y = e.clientY - zoom.mouse.y;
-    renderViewer();
-});
-["pointerup", "pointercancel", "lostpointercapture"].forEach(name => stage.addEventListener(name, () => zoom.mouse = null));
-stage.addEventListener("touchstart", e => { e.preventDefault(); startGesture(e.touches); }, { passive: false });
-// Document listeners also receive the original pinch that began on a carousel image.
-document.addEventListener("touchmove", e => {
-    if (viewer.hidden || !zoom.gesture || !e.touches.length) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const count = Math.min(e.touches.length, 2);
-    if (count !== zoom.gesture.count) { startGesture(e.touches); return; }
-    const p = touchGeometry(e.touches), g = zoom.gesture;
-    const rect = stage.getBoundingClientRect();
-    if (count === 2 && g.d > 0) {
-        zoom.scale = clamp(g.scale * p.d / g.d, 1, MAX_ZOOM);
-        const ratio = zoom.scale / g.scale;
-        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
-        zoom.x = p.x - cx - (g.x - cx - g.tx) * ratio;
-        zoom.y = p.y - cy - (g.y - cy - g.ty) * ratio;
+    if (opacity > 0.001) {
+        els.body.classList.add("zoom-dim-active");
     } else {
-        zoom.x = g.tx + p.x - g.x;
-        zoom.y = g.ty + p.y - g.y;
+        els.body.classList.remove("zoom-dim-active");
     }
-    renderViewer();
-}, { capture: true, passive: false });
-document.addEventListener("touchend", e => {
-    if (viewer.hidden || !zoom.gesture) return;
-    startGesture(e.touches);
-}, { capture: true, passive: true });
-document.addEventListener("touchcancel", () => zoom.gesture = null, { passive: true });
-document.addEventListener("keydown", e => {
-    if (viewer.hidden) return;
-    if (e.key === "Escape") { e.preventDefault(); closeViewer(); }
-    else if (e.key === "+" || e.key === "=") { e.preventDefault(); changeZoom(zoom.scale * 1.4); }
-    else if (e.key === "-") { e.preventDefault(); changeZoom(zoom.scale / 1.4); }
-    else if (e.key === "Tab") {
-        const controls = [...viewer.querySelectorAll("button:not(:disabled)")].filter(b => b.getClientRects().length);
-        if (e.shiftKey && document.activeElement === controls[0]) { e.preventDefault(); controls.at(-1).focus(); }
-        else if (!e.shiftKey && document.activeElement === controls.at(-1)) { e.preventDefault(); controls[0].focus(); }
+
+    document.documentElement.style.setProperty("--zoom-dim-opacity", opacity.toFixed(3));
+}
+
+function resetAllCustomZooms() {
+    const containers = [
+        document.querySelector(".swiper-slide-active .swiper-zoom-container"),
+        document.querySelector(".swiper-slide-prev .swiper-zoom-container"),
+        document.querySelector(".swiper-slide-next .swiper-zoom-container")
+    ];
+
+    containers.forEach((container) => {
+        if (container && typeof container.__resetZoom === "function") {
+            container.__resetZoom(true);
+        }
+    });
+
+    els.body.classList.remove("stop-scrolling");
+
+    if (currentSwiper) {
+        currentSwiper.allowTouchMove = true;
     }
-});
-/* ========= END FULLSCREEN IMAGE VIEWER ========= */
+
+    updateZoomBackdrop(1);
+}
+
+function attachCustomMobileZoom() {
+    if (!isMobile) return;
+
+    document.querySelectorAll(".swiper-zoom-container").forEach((container) => {
+        if (container.dataset.customZoomReady === "1") return;
+
+        const image = container.querySelector("img");
+        if (!image) return;
+
+        container.dataset.customZoomReady = "1";
+
+        const state = {
+            scale: 1,
+            x: 0,
+            y: 0,
+            startScale: 1,
+            startDistance: 0,
+            startMidX: 0,
+            startMidY: 0,
+            startX: 0,
+            startY: 0,
+            panStartX: 0,
+            panStartY: 0
+        };
+
+        const applyTransform = (animate = false) => {
+            image.style.transition = animate ? "transform 0.22s ease-out" : "none";
+            image.style.transform = `translate3d(${state.x}px, ${state.y}px, 0) scale(${state.scale})`;
+            updateZoomBackdrop(state.scale);
+        };
+
+        const clampTranslation = () => {
+            const rect = container.getBoundingClientRect();
+            const maxX = Math.max(0, (rect.width * state.scale - rect.width) / 2);
+            const maxY = Math.max(0, (rect.height * state.scale - rect.height) / 2);
+
+            state.x = clamp(state.x, -maxX, maxX);
+            state.y = clamp(state.y, -maxY, maxY);
+        };
+
+        const lockOuter = () => {
+            els.body.classList.add("stop-scrolling");
+            if (currentSwiper) currentSwiper.allowTouchMove = false;
+        };
+
+        const unlockOuter = () => {
+            els.body.classList.remove("stop-scrolling");
+            if (currentSwiper) currentSwiper.allowTouchMove = true;
+        };
+
+        const resetZoom = (animate = true) => {
+            state.scale = 1;
+            state.x = 0;
+            state.y = 0;
+            applyTransform(animate);
+            unlockOuter();
+        };
+
+        container.__resetZoom = resetZoom;
+
+        container.addEventListener("touchstart", (event) => {
+            if (event.touches.length === 2) {
+                const [t1, t2] = event.touches;
+                state.startDistance = getTouchDistance(t1, t2);
+                state.startScale = state.scale;
+
+                const mid = getTouchMidpoint(t1, t2);
+                state.startMidX = mid.x;
+                state.startMidY = mid.y;
+                state.startX = state.x;
+                state.startY = state.y;
+
+                lockOuter();
+                event.preventDefault();
+            } else if (event.touches.length === 1 && state.scale > 1.01) {
+                const touch = event.touches[0];
+                state.panStartX = touch.clientX - state.x;
+                state.panStartY = touch.clientY - state.y;
+
+                lockOuter();
+                event.preventDefault();
+            }
+        }, { passive: false });
+
+        container.addEventListener("touchmove", (event) => {
+            if (event.touches.length === 2) {
+                const [t1, t2] = event.touches;
+                const distance = getTouchDistance(t1, t2);
+                const mid = getTouchMidpoint(t1, t2);
+
+                state.scale = clamp(state.startScale * (distance / state.startDistance), 1, 3);
+                state.x = state.startX + (mid.x - state.startMidX);
+                state.y = state.startY + (mid.y - state.startMidY);
+
+                clampTranslation();
+                applyTransform(false);
+                lockOuter();
+                event.preventDefault();
+            } else if (event.touches.length === 1 && state.scale > 1.01) {
+                const touch = event.touches[0];
+                state.x = touch.clientX - state.panStartX;
+                state.y = touch.clientY - state.panStartY;
+
+                clampTranslation();
+                applyTransform(false);
+                lockOuter();
+                event.preventDefault();
+            }
+        }, { passive: false });
+
+        container.addEventListener("touchend", (event) => {
+            if (event.touches.length === 1 && state.scale > 1.01) {
+                const touch = event.touches[0];
+                state.panStartX = touch.clientX - state.x;
+                state.panStartY = touch.clientY - state.y;
+                event.preventDefault();
+                return;
+            }
+
+            if (event.touches.length === 0 && state.scale > 1.01) {
+                resetZoom(true);
+            } else if (event.touches.length === 0) {
+                unlockOuter();
+            }
+        }, { passive: false });
+
+        container.addEventListener("touchcancel", () => {
+            resetZoom(true);
+        }, { passive: true });
+    });
+}
+/* ========= END CUSTOM MOBILE ZOOM ========= */
 
 function initSwiper(initialSlide = 0) {
     destroySwiper();
@@ -737,10 +705,8 @@ function loadComic(preserveSlide = false) {
 
     const initialSlide = preserveSlide && currentSwiper ? currentSwiper.activeIndex : 0;
 
-    closeViewer();
-    destroySwiper();
     buildSlides();
-    initSwiper(Math.min(initialSlide, totalPages - 1));
+    initSwiper(initialSlide);
     updateCurrentChapterLabel();
 }
 
