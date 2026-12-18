@@ -1485,3 +1485,8 @@ body.dark-theme .scroll-to-top {
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
 }
+
+/* The zoom copy lives outside #mainPage; preserve its dark-theme brightness. */
+body.dark-theme .zoom-visual-image {
+    filter: brightness(var(--dim-main));
+}
